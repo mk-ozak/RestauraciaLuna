@@ -31,6 +31,33 @@ const fmtCena = (v) => (v == null ? "" : Number(v).toFixed(2).replace(".", ",") 
 const fmtDatum = (iso) => { const d = new Date(iso + "T00:00:00"); return `${d.getDate()}.${d.getMonth() + 1}.${d.getFullYear()}`; };
 const toISO = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; // lokálne, bez UTC posunu
 
+// trvalá ponuka – počet položiek podľa adminu (v poradí z databázy, bez názvu sa nezobrazí).
+// V HTML je v každej záložke 6 riadkov: prvý slúži ako vzor, všetky sa zmažú a za nadpis
+// „Trvalá ponuka" sa vloží kópia vzoru pre každú položku. Bez položiek sa skryje aj nadpis.
+function trvalaPonuka(trvale) {
+  const polozky = trvale.filter((it) => (it.name || "").trim());
+  document.querySelectorAll(".trvala-nazov-1").forEach((el) => {
+    const vzor = el.closest("li");
+    if (!vzor) return;
+    const zoznam = vzor.parentElement;
+    const nadpis = vzor.previousElementSibling;
+    zoznam.querySelectorAll("li").forEach((li) => {
+      if (li.querySelector("[class*='trvala-nazov-']")) li.remove();
+    });
+    if (nadpis) nadpis.style.display = polozky.length ? "" : "none";
+    let za = nadpis;
+    for (const it of polozky) {
+      const li = vzor.cloneNode(true);
+      const vypln = (sel, html) => { const x = li.querySelector(sel); if (x) x.innerHTML = html; };
+      vypln("[class*='trvala-nazov-']", it.name);
+      vypln("[class*='trvala-cena-']", fmtCena(it.price));
+      vypln("[class*='trvala-popis-']", (it.portion || "") + ", Al: " + (it.allergens || ""));
+      if (za) za.after(li); else zoznam.append(li);
+      za = li;
+    }
+  });
+}
+
 function mondayOfThisWeek() {
   const d = new Date();
   d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); // 0 = pondelok
@@ -123,12 +150,7 @@ Promise.all([
       set(p + "09", fmtCena(d.main2_price));
       set(p + "10", (d.main2_portion || "") + ", Al: " + (d.main2_allergens || ""));
     }
-    for (let i = 1; i <= 6; i++) {
-      const it = trvale.find((x) => x.position === i);
-      document.querySelectorAll(".trvala-nazov-" + i).forEach((el) => (el.innerHTML = it?.name || ""));
-      document.querySelectorAll(".trvala-cena-" + i).forEach((el) => (el.innerHTML = fmtCena(it?.price)));
-      document.querySelectorAll(".trvala-popis-" + i).forEach((el) => (el.innerHTML = it ? (it.portion || "") + ", Al: " + (it.allergens || "") : ""));
-    }
+    trvalaPonuka(trvale);
     zobrazMenu();
   })
   .catch((err) => {
